@@ -6,7 +6,7 @@ resource env 'Applications.Core/environments@2023-10-01-preview' existing = {
   name: 'azure'
 }
 
-resource postgresql 'Radius.Data/postgreSqlDatabases@2025-08-01-preview' = {
+resource postgresql 'radiusData:Radius.Data/postgreSqlDatabases@2025-08-01-preview' = {
   name: 'contoso-db'
   properties: {
     environment: env.id
