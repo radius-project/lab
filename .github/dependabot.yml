@@ -1,0 +1,133 @@
+# yaml-language-server: $schema=https://www.schemastore.org/dependabot-2.0.json
+# cspell:words dapr gomod magpiego testrp
+# ------------------------------------------------------------------------------
+# This file is synced from the radius-project/.github repository.
+# DO NOT EDIT MANUALLY - changes will be overwritten by the next sync.
+# Source: https://github.com/radius-project/.github
+# Reference: https://docs.github.com/en/code-security/reference/supply-chain-security/dependabot-options-reference
+# ------------------------------------------------------------------------------
+---
+version: 2
+
+updates:
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: ci
+      include: scope
+    labels:
+      - dependencies
+      - deps/github-actions
+    groups:
+      github-actions:
+        applies-to: version-updates
+        patterns:
+          - "*"
+      security:
+        applies-to: security-updates
+        patterns:
+          - "*"
+
+  - package-ecosystem: pip
+    directory: "/001-customer-support-agent/src/agent-runtime"
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: chore
+      include: scope
+    labels:
+      - dependencies
+      - deps/pip
+    groups:
+      python-deps:
+        applies-to: version-updates
+        patterns:
+          - "*"
+      security:
+        applies-to: security-updates
+        patterns:
+          - "*"
+
+  - package-ecosystem: npm
+    directories:
+      - "/002-order-console/src/fulfillment-worker"
+      - "/002-order-console/src/orders-api"
+      - "/002-order-console/src/ui"
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: chore
+      include: scope
+    labels:
+      - dependencies
+      - deps/npm
+    groups:
+      javascript-deps:
+        applies-to: version-updates
+        patterns:
+          - "*"
+      security:
+        applies-to: security-updates
+        patterns:
+          - "*"
+
+  - package-ecosystem: docker
+    directories:
+      - "/001-customer-support-agent/src/agent-runtime"
+      - "/001-customer-support-agent/src/web"
+      - "/002-order-console/src/fulfillment-worker"
+      - "/002-order-console/src/orders-api"
+      - "/002-order-console/src/ui"
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: chore
+      include: scope
+    labels:
+      - dependencies
+      - deps/docker
+    groups:
+      docker:
+        applies-to: version-updates
+        patterns:
+          - "*"
+      security:
+        applies-to: security-updates
+        patterns:
+          - "*"
+
+  - package-ecosystem: terraform
+    directories:
+      - "/002-order-console/radius/recipes/azure/pubsub"
+      - "/002-order-console/radius/recipes/azure/statestore"
+      - "/002-order-console/radius/recipes/kubernetes/pubsub"
+      - "/002-order-console/radius/recipes/kubernetes/statestore"
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: chore
+      include: scope
+    labels:
+      - dependencies
+      - deps/terraform
+    groups:
+      terraform-deps:
+        applies-to: version-updates
+        patterns:
+          - "*"
+      security:
+        applies-to: security-updates
+        patterns:
+          - "*"
