@@ -13,7 +13,7 @@ updates:
   - package-ecosystem: github-actions
     directory: "/"
     schedule:
-      interval: weekly
+      interval: daily
     cooldown:
       default-days: 7
     commit-message:
@@ -35,7 +35,7 @@ updates:
   - package-ecosystem: pip
     directory: "/001-customer-support-agent/src/agent-runtime"
     schedule:
-      interval: weekly
+      interval: daily
     cooldown:
       default-days: 7
     commit-message:
@@ -60,7 +60,7 @@ updates:
       - "/002-order-console/src/orders-api"
       - "/002-order-console/src/ui"
     schedule:
-      interval: weekly
+      interval: daily
     cooldown:
       default-days: 7
     commit-message:
@@ -87,7 +87,7 @@ updates:
       - "/002-order-console/src/orders-api"
       - "/002-order-console/src/ui"
     schedule:
-      interval: weekly
+      interval: daily
     cooldown:
       default-days: 7
     commit-message:
@@ -113,7 +113,7 @@ updates:
       - "/002-order-console/radius/recipes/kubernetes/pubsub"
       - "/002-order-console/radius/recipes/kubernetes/statestore"
     schedule:
-      interval: weekly
+      interval: daily
     cooldown:
       default-days: 7
     commit-message:
