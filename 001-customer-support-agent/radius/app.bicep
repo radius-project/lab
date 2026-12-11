@@ -26,7 +26,7 @@ resource app 'Applications.Core/applications@2023-10-01-preview' = {
 }
 
 // Shared resource Orders Database : postgreSqlDatabases
-resource postgresql 'Radius.Data/postgreSqlDatabases@2025-08-01-preview' existing = {
+resource postgresql 'radiusData:Radius.Data/postgreSqlDatabases@2025-08-01-preview' existing = {
   name: 'contoso-db'
 }
 
