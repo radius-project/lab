@@ -18,6 +18,9 @@
 .PARAMETER ClusterName
     Name of the AKS cluster. Default: customer-support-agent-aks
 
+.PARAMETER ServicePrincipalName
+    Name for a new application and service principal. Default: radius-sp
+
 .EXAMPLE
     ./scripts/setup-azure.ps1
     ./scripts/setup-azure.ps1 -Location eastus2
@@ -28,14 +31,13 @@
 param(
     [string]$ResourceGroupName = 'customer-support-agent',
     [string]$Location = 'westus3',
-    [string]$ClusterName = 'customer-support-agent-aks'
+    [string]$ClusterName = 'customer-support-agent-aks',
+    [ValidateNotNullOrEmpty()]
+    [string]$ServicePrincipalName = 'radius-sp'
 )
 
 $ErrorActionPreference = 'Stop'
 
-$SpName = 'radius-sp'
-
-# ── 0. Ensure Azure PowerShell is logged in ──────────────────
 Write-Host '==> Checking Azure PowerShell login...'
 $context = Get-AzContext
 if (-not $context) {
@@ -51,7 +53,11 @@ Write-Host "Location: $Location"
 Write-Host "AKS Cluster: $ClusterName"
 Write-Host ''
 
-# ── 1. Register resource providers ────────────────────────────
+if ((Get-AzADServicePrincipal -DisplayName $ServicePrincipalName) -or
+    (Get-AzADApplication -DisplayName $ServicePrincipalName)) {
+    throw "An application or service principal named '$ServicePrincipalName' already exists in this tenant. For a completed setup, continue with the existing .azure-sp.env. For a separate lab, choose a unique -ServicePrincipalName."
+}
+
 Write-Host '==> Registering resource providers...'
 $providers = @(
     'Microsoft.Storage'
@@ -63,16 +69,24 @@ $providers = @(
     'Microsoft.ContainerService'
 )
 foreach ($provider in $providers) {
-    Register-AzResourceProvider -ProviderNamespace $provider | Out-Null
-    Write-Host "    ✓ $provider"
+    try {
+        Register-AzResourceProvider -ProviderNamespace $provider | Out-Null
+    }
+    catch {
+        if ($_.Exception.HttpStatus -ne 403 -and $_.Exception.Response.StatusCode -ne 403 -and
+            $_.CategoryInfo.Category -ne 'PermissionDenied' -and $_.Exception -isnot [UnauthorizedAccessException]) {
+            throw
+        }
+        Write-Warning "Could not register ${provider}: $($_.Exception.Message) Ask a subscription administrator to verify registration."
+        continue
+    }
+    Write-Host "    [OK] $provider"
 }
 
-# ── 2. Create resource group ─────────────────────────────────
 Write-Host ''
 Write-Host "==> Creating resource group '$ResourceGroupName' in '$Location'..."
 New-AzResourceGroup -Name $ResourceGroupName -Location $Location -Force | Out-Null
 
-# ── 3. Create or connect to AKS cluster ──────────────────────
 Write-Host ''
 $existingCluster = Get-AzAksCluster -ResourceGroupName $ResourceGroupName -Name $ClusterName -ErrorAction SilentlyContinue
 if ($existingCluster) {
@@ -86,11 +100,12 @@ else {
     Write-Host "==> Creating AKS cluster '$ClusterName' (this takes a few minutes)..."
     $sshKey = Join-Path -Path $HOME -ChildPath '.ssh/id_rsa.pub'
     $aksParams = @{
-        ResourceGroupName = $ResourceGroupName
-        Name              = $ClusterName
-        Location          = $Location
-        NodeCount         = 1
-        NodeVmSize        = 'Standard_D2s_v3'
+        ResourceGroupName     = $ResourceGroupName
+        Name                  = $ClusterName
+        Location              = $Location
+        NodeCount             = 1
+        NodeVmSize            = 'Standard_D2s_v3'
+        EnableManagedIdentity = $true
     }
     if (Test-Path $sshKey) {
         $aksParams['SshKeyValue'] = $sshKey
@@ -107,14 +122,12 @@ else {
         -Force
 }
 
-# ── 4. Create service principal ──────────────────────────────
 Write-Host ''
-Write-Host "==> Creating service principal '$SpName' with Owner role..."
+Write-Host "==> Creating service principal '$ServicePrincipalName' with Owner role..."
 $scope = "/subscriptions/$SubscriptionId/resourceGroups/$ResourceGroupName"
 
-# Create the AD application and service principal with a password credential
 $sp = New-AzADServicePrincipal `
-    -DisplayName $SpName `
+    -DisplayName $ServicePrincipalName `
     -Role 'Owner' `
     -Scope $scope
 
@@ -122,7 +135,6 @@ $ClientId = $sp.AppId
 $ClientSecret = $sp.PasswordCredentials.SecretText
 $TenantId = $context.Tenant.Id
 
-# ── 5. Save credentials to file ──────────────────────────────
 $envFile = '.azure-sp.env'
 @"
 AZURE_CLIENT_ID=$ClientId
