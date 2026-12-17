@@ -70,7 +70,7 @@ $providers = @(
 )
 foreach ($provider in $providers) {
     try {
-        Register-AzResourceProvider -ProviderNamespace $provider | Out-Null
+        $registration = Register-AzResourceProvider -ProviderNamespace $provider
     }
     catch {
         if ($_.Exception.HttpStatus -ne 403 -and $_.Exception.Response.StatusCode -ne 403 -and
@@ -79,6 +79,15 @@ foreach ($provider in $providers) {
         }
         Write-Warning "Could not register ${provider}: $($_.Exception.Message) Ask a subscription administrator to verify registration."
         continue
+    }
+
+    $deadline = (Get-Date).AddMinutes(10)
+    while ($registration.RegistrationState -ne 'Registered') {
+        if ((Get-Date) -ge $deadline) {
+            throw "Timed out waiting for $provider to register. Last state: $($registration.RegistrationState)."
+        }
+        Start-Sleep -Seconds 10
+        $registration = Get-AzResourceProvider -ProviderNamespace $provider
     }
     Write-Host "    [OK] $provider"
 }
