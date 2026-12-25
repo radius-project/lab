@@ -1,8 +1,8 @@
-fastapi>=0.168.2
+fastapi>=0.168.3
 uvicorn>=0.58.0
 pydantic>=2.14.4
 azure-identity>=1.27.1
-openai>=3.72.0
+openai>=3.74.0
 azure-storage-blob>=12.31.1
 azure-search-documents>=12.1.0
 psycopg[binary]>=3.3.10
