@@ -14,21 +14,17 @@ This sample is a customer support agent application for the fictional **Contoso 
 
 Below is a high-level architecture diagram of the application:
 
-<p align="center">
-  <img src="images/application.png">
-</p>
+![Application](./images/application.png)
 
 At the completion of this walkthrough, the application and Radius configuration will look like:
 
-<p align="center">
-  <img src="images/radius-config.png">
-</p>
+![Config](./images/radius-config.png)
 
 ## 📁 Repository structure
 
-```
+```text
 ├── knowledge-base/          # Contoso policy PDFs for RAG
-├── scripts/setup-azure.sh   # One-command Azure prerequisite setup
+├── scripts/                 # Azure setup scripts for Bash and PowerShell
 ├── src/
 │   ├── agent-runtime/       # Agentic backend (FastAPI + OpenAI tool calling)
 │   ├── web/                 # Chat UI frontend (nginx)
@@ -58,14 +54,20 @@ Before you begin, you need:
 - [Radius CLI](https://docs.radapp.io/tutorials/install-radius/#install-the-radius-cli) installed
 - [kubectl](https://kubernetes.io/docs/tasks/tools/#kubectl) installed
 
+For **PowerShell**, install the [Azure PowerShell](https://learn.microsoft.com/powershell/azure/install-azure-powershell) modules once in the shell you will use for setup:
+
+```powershell
+Install-Module -Name Az.Accounts, Az.Resources, Az.Aks -Scope CurrentUser -Repository PSGallery
+```
+
 > [!TIP]
-> This walkthrough uses Bash syntax. On Windows, use one of:
+> For **Bash** on Windows, use one of:
 >
 > - WSL (recommended)
 > - Git Bash
-> - Azure Cloud Shell
+> - [Azure Cloud Shell](https://shell.azure.com/)
 >
-> `jq` is required for parsing JSON output in Bash. Install it depending on the bash environment. PowerShell users can follow along with minor syntax adjustments (examples provided where needed).
+> Install `jq` in your Bash environment to parse JSON output.
 
 ---
 
@@ -80,7 +82,7 @@ cd lab/001-customer-support-agent/
 
 ### Step 2: Set up prerequisites in Azure
 
-Run the setup script to create an Azure resource group, AKS cluster, service principal, and register the resource providers required for this application:
+Run **one** of the following scripts to create an Azure resource group, AKS cluster and service principal, and register the resource providers required for this application.
 
 **Bash**
 
@@ -90,11 +92,13 @@ Run the setup script to create an Azure resource group, AKS cluster, service pri
 
 **PowerShell**
 
+Azure PowerShell and the Azure CLI sign in separately. The upload and cleanup steps use the CLI, so confirm that `az account show` lists the intended subscription. Sign in to Azure PowerShell with the same tenant and subscription before running setup:
+
 ```powershell
-
-(Get-Content .\scripts\setup-azure.sh -Raw) -replace "`r`n","`n" | Set-Content .\scripts\setup-azure.sh -Encoding UTF8
-
-bash ./scripts/setup-azure.sh --location westus3 --resource-group customer-support-agent --cluster-name customer-support-agent-aks
+$account = az account show --output json | ConvertFrom-Json
+if (-not $account.id) { throw 'Sign in with az login and select a subscription first.' }
+Connect-AzAccount -Tenant $account.tenantId -Subscription $account.id -ErrorAction Stop
+.\scripts\setup-azure.ps1 -Location westus3 -ResourceGroupName customer-support-agent -ClusterName customer-support-agent-aks
 ```
 
 > [!NOTE]
@@ -104,18 +108,15 @@ bash ./scripts/setup-azure.sh --location westus3 --resource-group customer-suppo
 > - `--location <region>` region for the resource group and AKS cluster. Defaults to `westus3`.
 > - `--cluster-name <your-cluster-name>` name of the AKS cluster. The script will detect it and skip creation if it already exists. Defaults to `customer-support-agent-aks`.
 
-The script will output the next steps. Service principal credentials are saved to `.azure-sp.env` for use in the next step.
+Setup saves the service principal credentials to `.azure-sp.env` for Step 4. PowerShell stops before provisioning if an application or service principal named `radius-sp` already exists in the tenant. If you already completed setup, keep the file and continue with Step 3. For a separate lab, use `-ServicePrincipalName` with a unique name in a separate working directory.
 
-<details>
-<summary>What the script does (click to expand)</summary>
+#### What the script does
 
-1. Registers required Azure resource providers (Storage, PostgreSQL, ContainerInstance, OperationalInsights, Search, CognitiveServices)
+1. Registers required Azure resource providers (Storage, PostgreSQL, ContainerInstance, OperationalInsights, Search, CognitiveServices, ContainerService)
 2. Creates a resource group
-3. Creates an AKS cluster with 1 node (`Standard_B2as_v2`)
+3. Creates an AKS cluster with a managed identity and one `Standard_D2s_v3` node, or connects to an existing cluster
 4. Creates a service principal with "Owner" role scoped to the resource group
 5. Saves credentials to `.azure-sp.env`
-
-</details>
 
 ### Step 3: Install Radius on the AKS cluster
 
@@ -139,7 +140,7 @@ kubectl get pods -n radius-system
 
 You should see all Radius pods running:
 
-```
+```text
 NAME                READY   STATUS    RESTARTS   AGE
 applications-rp      1/1     Running   0          1m
 bicep-de             1/1     Running   0          1m
@@ -184,7 +185,7 @@ Verify the credential is registered:
 rad credential list
 ```
 
-```
+```text
 PROVIDER  REGISTERED
 azure     true
 ```
@@ -215,7 +216,7 @@ You can verify the types were created:
 rad resource-type list
 ```
 
-```
+```text
 TYPE                                    NAMESPACE                APIVERSION
 Applications.Core/applications          Applications.Core        ["2023-10-01-preview"]
 ...
@@ -224,8 +225,7 @@ Radius.Data/postgreSqlDatabases         Radius.Data              ["2025-08-01-pr
 Radius.Storage/blobStorages             Radius.Storage           ["2025-08-01-preview"]
 ```
 
-<details>
-<summary>Learn about Bicep extensions (click to expand)</summary>
+#### Bicep extensions
 
 Bicep extensions are needed for each Resource Type to provide type safety and autocompletion in VS Code (when the Bicep extension is installed). These extensions are defined in the `bicepconfig.json` file. This sample uses the Radius extension from GHCR and the pre-generated custom Bicep extensions in `radius/extensions/`. See the [Bicep extension migration prerequisites](../README.md#bicep-extension-migration) before restoring or deploying.
 
@@ -236,7 +236,6 @@ rad bicep publish-extension -f radius/types/agent.yaml --target radius/extension
 rad bicep publish-extension -f radius/types/postgreSqlDatabases.yaml --target radius/extensions/radiusdata.tgz
 rad bicep publish-extension -f radius/types/blobStorages.yaml --target radius/extensions/radiusstorage.tgz
 ```
-</details>
 
 ### Step 6: Create the Radius Environment
 
@@ -305,7 +304,7 @@ Now lets look at the recipes added to the environment. A Recipe defines *how* to
 rad recipe list
 ```
 
-```
+```text
 RECIPE    TYPE                              TEMPLATE KIND  TEMPLATE
 default   Radius.AI/agents                  bicep          ghcr.io/radius-project/lab/recipes/agent:1.0
 default   Radius.Data/postgreSqlDatabases   bicep          ghcr.io/radius-project/lab/recipes/postgres:1.0
@@ -320,8 +319,7 @@ You can also see the recipes in the JSON of the environment:
 rad environment show -o json
 ```
 
-<details>
-<summary>Learn about making changes to recipes (click to expand)</summary>
+#### Making changes to recipes
 
 Bicep templates are published to OCI registries (like container images). If you make changes, republish them to your own registry:
 
@@ -340,7 +338,6 @@ rad bicep publish \
 ```
 
 You will then need to update `env.bicep` and redeploy it.
-</details>
 
 ### Step 8: Create shared resources
 
@@ -451,7 +448,7 @@ The deployment will take approximately 15-20 minutes to complete. In the meantim
 
 When the deployment is complete, you should see output similar to:
 
-```
+```text
 Deployment In Progress...
 
 Completed            contoso-support-agent   Applications.Core/applications
@@ -482,7 +479,7 @@ Here are some things to try that demonstrate the agentic behavior:
 
 **Simple order lookup** (single tool call):
 
-```
+```text
 What's the status of ORD-10001?
 ```
 
@@ -490,7 +487,7 @@ The agent will call `lookup_order` and respond with the order details from the d
 
 **Policy question** (knowledge base search):
 
-```
+```text
 What's your return policy for electronics?
 ```
 
@@ -498,7 +495,7 @@ The agent will call `search_knowledge_base` and respond using information from t
 
 **Multi-step tool chaining** (multiple tool calls in sequence):
 
-```
+```text
 I want to return the headphones from order ORD-10001. Can you help?
 ```
 
@@ -511,7 +508,7 @@ The agent will:
 
 **Escalation** (knowing when to hand off):
 
-```
+```text
 This is unacceptable, I've been waiting 3 weeks and nobody can help me. I want to speak to a manager.
 ```
 
@@ -525,10 +522,10 @@ The agent will recognize the customer's frustration and call `create_support_tic
     az group delete --name customer-support-agent --yes
     ```
 
-1. Delete the service principal:
+1. Delete the application registration created for this lab. This also removes its service principal. Replace `<client-id>` with `AZURE_CLIENT_ID` from this lab's `.azure-sp.env` and verify the application is not shared before deleting it:
 
     ```bash
-    az ad sp delete --id $(az ad sp list --display-name "radius-sp" --query "[0].id" -o tsv)
+    az ad app delete --id "<client-id>"
     ```
 
 1. Delete the credential file:
