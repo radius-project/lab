@@ -1,4 +1,4 @@
-fastapi>=0.168.4
+fastapi>=0.168.5
 uvicorn>=0.58.0
 pydantic>=2.14.4
 azure-identity>=1.27.1
